@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0e1a">
+<title>雙幣策略 · 精準成本追蹤</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+:root {
+  --bg: #0a0e1a;
+  --surface: #111827;
+  --surface2: #1a2235;
+  --border: #1e2d45;
+  --accent: #00d4aa;
+  --gold: #f59e0b;
+  --red: #ef4444;
+  --purple: #818cf8;
+  --pink: #ec4899;
+  --green: #10b981;
+  --blue: #38bdf8;
+  --text: #e2e8f0;
+  --muted: #64748b;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { height:100%; overflow:hidden; background:var(--bg); color:var(--text); font-family:'Noto Sans TC',sans-serif; font-size:15px; }
+
+#app { display:flex; flex-direction:column; height:100%; height:100dvh; }
+
+.app-header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 16px 10px;
+  padding-top: max(14px, env(safe-area-inset-top));
+  background:var(--surface); border-bottom:1px solid var(--border); flex-shrink:0;
+}
+.app-title {
+  font-size:1rem; font-weight:700;
+  background:linear-gradient(135deg,var(--accent),var(--blue));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.header-badge {
+  font-family:'JetBrains Mono',monospace; font-size:0.65rem;
+  padding:3px 8px; border-radius:20px;
+  background:rgba(0,212,170,0.1); border:1px solid rgba(0,212,170,0.3); color:var(--accent);
+}
+
+.tab-bar {
+  display:flex; background:var(--surface); border-top:1px solid var(--border);
+  padding-bottom:max(6px,env(safe-area-inset-bottom,0px)); flex-shrink:0;
+}
+.tab-item {
+  flex:1; display:flex; flex-direction:column; align-items:center;
+  padding:8px 4px 4px; gap:3px; cursor:pointer; border:none; background:none;
+  color:var(--muted); font-size:0.6rem; font-family:'Noto Sans TC',sans-serif; transition:color .2s;
+}
+.tab-item.active { color:var(--accent); }
+.tab-icon { font-size:1.2rem; line-height:1; }
+
+.pages { flex:1; overflow:hidden; position:relative; }
+.page {
+  position:absolute; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  padding:14px 14px 20px; display:none;
+  background: linear-gradient(rgba(0,212,170,0.015) 1px,transparent 1px),
+              linear-gradient(90deg,rgba(0,212,170,0.015) 1px,transparent 1px);
+  background-size:32px 32px; background-color:var(--bg);
+}
+.page.active { display:block; }
+
+.sec-title {
+  font-size:0.68rem; font-weight:600; text-transform:uppercase; letter-spacing:1px;
+  color:var(--muted); margin:14px 0 8px; display:flex; align-items:center; gap:6px;
+}
+.sec-title::before { content:''; width:4px; height:4px; border-radius:50%; background:var(--accent); display:inline-block; }
+.sec-title:first-child { margin-top:0; }
+
+.cards-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px; }
+.card {
+  background:var(--surface); border:1px solid var(--border); border-radius:12px;
+  padding:12px; position:relative; overflow:hidden;
+}
+.card::before { content:''; position:absolute; top:0;left:0;right:0; height:2px; background:var(--c,var(--accent)); }
+.card-label { font-size:0.65rem; color:var(--muted); margin-bottom:5px; }
+.card-val { font-family:'JetBrains Mono',monospace; font-size:1.15rem; font-weight:600; color:var(--c,var(--accent)); line-height:1.2; }
+.card-sub { font-size:0.6rem; color:var(--muted); margin-top:3px; }
+
+.fund-wrap { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:8px; }
+.fund-bar { height:8px; border-radius:6px; background:var(--surface2); display:flex; overflow:hidden; margin-bottom:12px; }
+.fund-seg { height:100%; transition:width .4s ease; }
+.fund-item { display:flex; align-items:center; justify-content:space-between; font-size:0.75rem; padding:5px 0; border-bottom:1px solid var(--border); }
+.fund-item:last-child { border-bottom:none; }
+.fund-name { display:flex; align-items:center; gap:7px; color:var(--text); }
+.fund-dot { width:8px; height:8px; border-radius:2px; flex-shrink:0; }
+.fund-right { display:flex; align-items:center; gap:6px; }
+.fund-amt { font-family:'JetBrains Mono',monospace; font-size:0.75rem; color:var(--accent); font-weight:600; }
+.fund-pct { font-size:0.65rem; color:var(--muted); }
+
+.step {
+  background:var(--surface); border:1px solid var(--border);
+  border-left:3px solid var(--sc,var(--accent));
+  border-radius:0 10px 10px 0; padding:12px; margin-bottom:8px;
+  display:flex; gap:10px; align-items:flex-start; font-size:0.8rem; line-height:1.65;
+}
+.step-icon { font-size:1rem; flex-shrink:0; }
+.step-body b { color:var(--sc,var(--accent)); }
+
+.calc-box { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:8px; }
+.field-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+.field { display:flex; flex-direction:column; gap:5px; }
+.field label { font-size:0.65rem; color:var(--muted); }
+.field input {
+  background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+  padding:9px 10px; color:var(--text); font-family:'JetBrains Mono',monospace;
+  font-size:0.85rem; outline:none; width:100%; transition:border-color .2s; -webkit-appearance:none;
+}
+.field input:focus { border-color:var(--accent); }
+
+.btn {
+  width:100%; padding:11px; border-radius:10px; border:1px solid var(--accent);
+  background:rgba(0,212,170,0.1); color:var(--accent); font-size:0.85rem;
+  font-family:'Noto Sans TC',sans-serif; font-weight:600; cursor:pointer;
+  transition:background .15s; letter-spacing:0.5px; -webkit-appearance:none;
+}
+.btn:active { background:rgba(0,212,170,0.22); }
+.btn.gold { border-color:var(--gold); background:rgba(245,158,11,0.1); color:var(--gold); }
+.btn.gold:active { background:rgba(245,158,11,0.22); }
+.btn.red { border-color:var(--red); background:rgba(239,68,68,0.1); color:var(--red); }
+.btn.red:active { background:rgba(239,68,68,0.22); }
+.btn.purple { border-color:var(--purple); background:rgba(129,140,248,0.1); color:var(--purple); }
+.btn.small { padding:7px; font-size:0.7rem; }
+
+.result-box { margin-top:10px; background:var(--surface2); border-radius:8px; padding:11px; font-size:0.78rem; line-height:1.9; display:none; }
+.result-box.show { display:block; }
+.rrow { display:flex; justify-content:space-between; }
+.rlabel { color:var(--muted); }
+.rval { font-family:'JetBrains Mono',monospace; color:var(--accent); font-weight:600; }
+.rval.red { color:var(--red); }
+.rval.gold { color:var(--gold); }
+.rval.purple { color:var(--purple); }
+.rdiv { border:none; border-top:1px solid var(--border); margin:4px 0; }
+
+.slider-wrap { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:8px; }
+input[type=range] { -webkit-appearance:none; width:100%; height:4px; background:var(--surface2); border-radius:2px; outline:none; margin:8px 0 4px; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; border-radius:50%; background:var(--accent); cursor:pointer; border:3px solid var(--bg); box-shadow:0 0 0 2px var(--accent); }
+.slider-val { font-family:'JetBrains Mono',monospace; font-size:1.6rem; font-weight:600; text-align:center; margin-bottom:8px; transition:color .2s; }
+.crash-hint { font-size:0.75rem; line-height:1.6; color:var(--muted); text-align:center; min-height:36px; }
+
+.alert-banner { background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:10px; padding:12px 14px; font-size:0.78rem; line-height:1.6; margin-bottom:8px; display:none; }
+.alert-banner.show { display:block; }
+.alert-banner b { color:var(--red); }
+
+.log-btns { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px; }
+.log-entry { background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--ec,var(--muted)); border-radius:0 8px 8px 0; padding:10px 12px; margin-bottom:6px; display:flex; gap:10px; align-items:flex-start; }
+.log-time { font-family:'JetBrains Mono',monospace; font-size:0.62rem; color:var(--muted); flex-shrink:0; line-height:1.5; padding-top:1px; }
+.log-msg { font-size:0.75rem; color:var(--text); line-height:1.5; word-break:break-word; }
+.empty-state { text-align:center; color:var(--muted); padding:30px; font-size:0.8rem; }
+
+.inner-tabs { display:flex; gap:6px; margin-bottom:12px; }
+.inner-tab { flex:1; padding:7px; border-radius:8px; font-size:0.75rem; cursor:pointer; border:1px solid var(--border); background:transparent; color:var(--muted); font-family:'Noto Sans TC',sans-serif; transition:all .2s; }
+.inner-tab.active { background:rgba(0,212,170,0.15); border-color:var(--accent); color:var(--accent); }
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+.live { width:6px; height:6px; border-radius:50%; background:var(--green); display:inline-block; animation:pulse 2s infinite; margin-right:4px; }
+
+.setting-group { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-bottom:8px; }
+.setting-row {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:13px 14px; border-bottom:1px solid var(--border);
+}
+.setting-row:last-child { border-bottom:none; }
+.setting-label { font-size:0.82rem; color:var(--text); }
+.setting-sub { font-size:0.65rem; color:var(--muted); margin-top:2px; }
+.setting-input {
+  background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+  padding:7px 10px; color:var(--accent); font-family:'JetBrains Mono',monospace;
+  font-size:0.85rem; font-weight:600; outline:none; width:110px; text-align:right;
+  -webkit-appearance:none;
+}
+.setting-input:focus { border-color:var(--accent); }
+.setting-unit { font-size:0.7rem; color:var(--muted); margin-left:5px; flex-shrink:0; }
+
+.save-toast {
+  position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(20px);
+  background:var(--green); color:#fff; padding:10px 20px; border-radius:20px;
+  font-size:0.8rem; font-weight:600; opacity:0; transition:all .3s; pointer-events:none; z-index:99;
+}
+.save-toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+.cost-table { background:var(--surface2); border-radius:12px; overflow-x:auto; margin-top:6px; font-size:0.7rem; }
+.cost-row { display:grid; grid-template-columns:80px 1fr 1fr 1fr; gap:6px; padding:8px 10px; border-bottom:1px solid var(--border); }
+.cost-header { color:var(--muted); font-weight:600; background:rgba(0,212,170,0.1); }
+.cost-value { font-family:'JetBrains Mono',monospace; color:var(--accent); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="app-header">
+    <div class="app-title">⚡ 雙幣理財追蹤 · 成本版</div>
+    <div class="header-badge"><span class="live"></span>淨值 <span id="hdr-total">0</span> U</div>
+  </div>
+
+  <div class="pages">
+    <!-- 總覽 -->
+    <div class="page active" id="pg-home">
+      <div class="alert-banner" id="crashAlert">
+        🚨 <b>暴跌警示！</b> 跌幅達 <b id="alertPct">-</b>，建議立即手動買入
+      </div>
+      <div class="sec-title">資金配置</div>
+      <div class="fund-wrap">
+        <div class="fund-bar"><div class="fund-seg" id="bar-flex" style="background:var(--accent);width:0%"></div><div class="fund-seg" id="bar-dual" style="background:var(--gold);width:0%"></div><div class="fund-seg" id="bar-coin" style="background:var(--purple);width:0%"></div></div>
+        <div class="fund-item"><div class="fund-name"><div class="fund-dot" style="background:var(--accent)"></div>活期存款</div><div class="fund-right"><span class="fund-amt" id="leg-flex">- U</span><span class="fund-pct" id="lpct-flex">-</span></div></div>
+        <div class="fund-item"><div class="fund-name"><div class="fund-dot" style="background:var(--gold)"></div>雙幣鎖倉</div><div class="fund-right"><span class="fund-amt" id="leg-dual">- U</span><span class="fund-pct" id="lpct-dual">-</span></div></div>
+        <div class="fund-item"><div class="fund-name"><div class="fund-dot" style="background:var(--purple)"></div>持幣倉位</div><div class="fund-right"><span class="fund-amt" id="leg-coin">0 U</span><span class="fund-pct" id="lpct-coin">0%</span></div></div>
+      </div>
+      <div class="sec-title">成本 & 均價</div>
+      <div class="cards-row">
+        <div class="card" style="--c:var(--accent)"><div class="card-label">持幣數量</div><div class="card-val" id="cv-amount">0</div><div class="card-sub">幣</div></div>
+        <div class="card" style="--c:var(--gold)"><div class="card-label">平均成本價</div><div class="card-val" id="cv-avgprice">0</div><div class="card-sub">USDT</div></div>
+        <div class="card" style="--c:var(--green)"><div class="card-label">當前市價</div><div class="card-val" id="cv-currentprice">0</div><div class="card-sub">USDT <span style="cursor:pointer" onclick="editCurrentPrice()">✏️</span></div></div>
+        <div class="card" style="--c:var(--purple)"><div class="card-label">浮動盈虧</div><div class="card-val" id="cv-pnl">0</div><div class="card-sub">USDT</div></div>
+      </div>
+      <div class="sec-title">數據速覽</div>
+      <div class="cards-row">
+        <div class="card" style="--c:var(--accent)"><div class="card-label">活期餘額</div><div class="card-val" id="cv-flex">-</div><div class="card-sub">USDT</div></div>
+        <div class="card" style="--c:var(--gold)"><div class="card-label">雙幣鎖定</div><div class="card-val" id="cv-dual">-</div><div class="card-sub">本期金額</div></div>
+        <div class="card" style="--c:var(--pink)"><div class="card-label">暴跌買入量</div><div class="card-val" id="cv-crash">-</div><div class="card-sub">USDT</div></div>
+      </div>
+    </div>
+
+    <!-- 策略說明 -->
+    <div class="page" id="pg-strategy">
+      <div class="sec-title">核心流程</div>
+      <div class="step" style="--sc:var(--accent)"><div class="step-icon">💰</div><div class="step-body"><b>初始配置</b><br>總本金+活期+雙幣鎖倉</div></div>
+      <div class="step" style="--sc:var(--gold)"><div class="step-icon">🔄</div><div class="step-body"><b>未買到幣</b><br>鎖倉本息轉活期，再投新雙幣</div></div>
+      <div class="step" style="--sc:var(--purple)"><div class="step-icon">✅</div><div class="step-body"><b>買到幣</b><br>記錄買入價格/數量，更新均價</div></div>
+      <div class="step" style="--sc:var(--green)"><div class="step-icon">💵</div><div class="step-body"><b>賣出幣</b><br>按平均成本賣出，記錄實現盈虧</div></div>
+      <div class="step" style="--sc:var(--red)"><div class="step-icon">📅</div><div class="step-body"><b>每日利息</b><br>手動記錄活期利息，自動複利</div></div>
+    </div>
+
+    <!-- 試算 -->
+    <div class="page" id="pg-calc">
+      <div class="inner-tabs"><button class="inner-tab active" onclick="switchInner('sell',this)">賣幣試算</button><button class="inner-tab" onclick="switchInner('flex',this)">活期利息</button><button class="inner-tab" onclick="switchInner('crash',this)">暴跌模擬</button></div>
+      <div id="inner-sell"><div class="calc-box"><div class="field-row"><div class="field"><label>買入均價(USDT)</label><input type="number" id="buyPrice" value="30000"></div><div class="field"><label>賣出價格(USDT)</label><input type="number" id="sellPrice" value="33000"></div></div><div class="field-row"><div class="field"><label>持倉數量</label><input type="number" id="holdAmount" value="0.0083"></div><div class="field"><label>雙幣年化(%)</label><input type="number" id="dualAPR" value="25"></div></div><button class="btn" onclick="calcSellTool()">計算收益</button><div class="result-box" id="sellResult"></div></div></div>
+      <div id="inner-flex" style="display:none"><div class="calc-box"><div class="field-row"><div class="field"><label>活期金額(USDT)</label><input type="number" id="flexAmt" value="1750"></div><div class="field"><label>天數</label><input type="number" id="flexDays" value="30"></div></div><button class="btn" onclick="calcFlexTool()">計算利息</button><div class="result-box" id="flexResult"></div></div></div>
+      <div id="inner-crash" style="display:none"><div class="slider-wrap"><div class="slider-val" id="dropVal">0%</div><input type="range" id="dropRange" min="0" max="20" step="0.5" value="0"><div class="crash-hint" id="dropHint">拖動模擬跌幅</div></div><div class="alert-banner" id="crashAlert2">🚨 達觸發線！建議買入</div></div>
+    </div>
+
+    <!-- 記錄 & 操作 -->
+    <div class="page" id="pg-log">
+      <div class="sec-title">策略操作</div>
+      <div class="log-btns">
+        <button class="btn gold small" onclick="execOperation('notBought')">📭 未買到幣</button>
+        <button class="btn purple small" onclick="execOperation('bought')">✅ 買到幣</button>
+        <button class="btn small" onclick="execOperation('sellCoin')">💵 賣出幣</button>
+        <button class="btn red small" onclick="execOperation('crashBuy')">🚨 暴跌買入</button>
+        <button class="btn small" style="border-color:var(--blue);color:var(--blue)" onclick="recordDailyInterest()">📆 記錄今日活期利息</button>
+      </div>
+      <div class="sec-title">買入成本紀錄 (均價 = 總成本 / 總數量)</div>
+      <div id="costHistory" class="cost-table"><div class="cost-row cost-header"><span>時間</span><span>數量(幣)</span><span>買入價(U)</span><span>花費(U)</span></div><div class="empty-state" style="padding:12px">尚無買入記錄</div></div>
+      <div class="sec-title">操作歷史</div>
+      <div id="logList"><div class="empty-state">尚無操作記錄</div></div>
+    </div>
+
+    <!-- 設定 -->
+    <div class="page" id="pg-settings">
+      <div class="sec-title">資金與參數</div>
+      <div class="setting-group">
+        <div class="setting-row"><div><div class="setting-label">總本金(USDT)</div></div><div><input class="setting-input" id="set-total" type="number" value="2000"><span class="setting-unit">U</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">雙幣每期金額</div></div><div><input class="setting-input" id="set-dual" value="250"><span class="setting-unit">U</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">活期年化(%)</div></div><div><input class="setting-input" id="set-apr" step="0.1" value="4.8"><span class="setting-unit">%</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">目標最低年化(%)</div></div><div><input class="setting-input" id="set-min-apr" value="20"><span class="setting-unit">%</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">現貨加倉比例(%)</div></div><div><input class="setting-input" id="set-dip-pct" value="4"><span class="setting-unit">%</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">保留幣倉比例(%)</div></div><div><input class="setting-input" id="set-keep-pct" value="20"><span class="setting-unit">%</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">暴跌觸發跌幅(%)</div></div><div><input class="setting-input" id="set-crash-pct" value="6"><span class="setting-unit">%</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">暴跌買入金額(U)</div></div><div><input class="setting-input" id="set-crash-amt" value="250"><span class="setting-unit">U</span></div></div>
+        <div class="setting-row"><div><div class="setting-label">當前幣價(USDT)</div></div><div><input class="setting-input" id="set-current-price" value="30000"><span class="setting-unit">U</span></div></div>
+      </div>
+      <button class="btn" onclick="saveSettings()">💾 儲存設定</button>
+      <button class="btn purple" style="margin-top:8px;" onclick="resetSettings()">↺ 恢復預設</button>
+    </div>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-item active" onclick="switchPage('home',this)"><div class="tab-icon">📊</div>總覽</button>
+    <button class="tab-item" onclick="switchPage('strategy',this)"><div class="tab-icon">📋</div>策略</button>
+    <button class="tab-item" onclick="switchPage('calc',this)"><div class="tab-icon">🧮</div>試算</button>
+    <button class="tab-item" onclick="switchPage('log',this)"><div class="tab-icon">📝</div>記錄</button>
+    <button class="tab-item" onclick="switchPage('settings',this)"><div class="tab-icon">⚙️</div>設定</button>
+  </div>
+</div>
+<div class="save-toast" id="toast">✅ 已儲存</div>
+
+<script>
+// ----- 進階狀態: 活期, 雙幣鎖倉, 持幣數量+成本 -----
+let State = {
+  flexible: 0,
+  dualLocked: 0,
+  coinAmount: 0,      // 持幣總數量
+  totalCost: 0,       // 總成本 USDT
+  buyRecords: [],     // { date, amount, price, cost }
+  logs: []
+};
+let Params = { total:2000, dual:250, apr:4.8, minApr:20, dipPct:4, keepPct:20, crashPct:6, crashAmt:250, currentPrice:30000 };
+
+function loadData() {
+  try {
+    let p = localStorage.getItem('dualcoin_params_v3');
+    if(p) Params = {...Params, ...JSON.parse(p)};
+    let s = localStorage.getItem('dualcoin_state_v3');
+    if(s) {
+      let saved = JSON.parse(s);
+      State = {...State, ...saved};
+      if(!State.buyRecords) State.buyRecords = [];
+    }
+  } catch(e) {}
+}
+function saveState() {
+  try {
+    localStorage.setItem('dualcoin_params_v3', JSON.stringify(Params));
+    let toSave = { flexible:State.flexible, dualLocked:State.dualLocked, coinAmount:State.coinAmount, totalCost:State.totalCost, buyRecords:State.buyRecords, logs:State.logs };
+    localStorage.setItem('dualcoin_state_v3', JSON.stringify(toSave));
+  } catch(e) {}
+}
+
+function initAssets() {
+  let total = Params.total;
+  let dual = Math.min(Params.dual, total);
+  State.flexible = total - dual;
+  State.dualLocked = dual;
+  if(State.coinAmount === undefined) State.coinAmount = 0;
+  if(State.totalCost === undefined) State.totalCost = 0;
+  if(!State.buyRecords) State.buyRecords = [];
+  if(!State.logs) State.logs = [];
+  saveState();
+}
+
+function avgPrice() { return State.coinAmount > 0 ? State.totalCost / State.coinAmount : 0; }
+function currentCoinValue() { return State.coinAmount * Params.currentPrice; }
+function totalNetValue() { return State.flexible + State.dualLocked + currentCoinValue(); }
+
+function addLog(msg, color="#00d4aa") {
+  let now = new Date();
+  let ts = `${now.getMonth()+1}/${now.getDate()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  State.logs.unshift({ts, msg, color});
+  if(State.logs.length>50) State.logs.pop();
+  renderLogs();
+  saveState();
+}
+
+function renderLogs() {
+  let container = document.getElementById('logList');
+  if(!State.logs.length) { container.innerHTML = '<div class="empty-state">📭 尚無操作記錄</div>'; return; }
+  container.innerHTML = State.logs.map(l=>`<div class="log-entry" style="--ec:${l.color}"><div class="log-time">${l.ts}</div><div class="log-msg">${l.msg}</div></div>`).join('');
+}
+
+function renderBuyRecords() {
+  let container = document.getElementById('costHistory');
+  if(!State.buyRecords.length) {
+    container.innerHTML = '<div class="cost-row cost-header"><span>時間</span><span>數量(幣)</span><span>買入價(U)</span><span>花費(U)</span></div><div class="empty-state" style="padding:12px">尚無買入記錄</div>';
+    return;
+  }
+  let html = '<div class="cost-row cost-header"><span>時間</span><span>數量(幣)</span><span>買入價(U)</span><span>花費(U)</span></div>';
+  State.buyRecords.forEach(r=>{
+    html += `<div class="cost-row"><span>${r.date}</span><span class="cost-value">${r.amount.toFixed(4)}</span><span class="cost-value">${r.price.toFixed(2)}</span><span class="cost-value">${r.cost.toFixed(2)}</span></div>`;
+  });
+  container.innerHTML = html;
+}
+
+function refreshUI() {
+  let totalVal = totalNetValue();
+  document.getElementById('hdr-total').innerText = totalVal.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  let fp = totalVal? (State.flexible/totalVal*100):0, dp = totalVal? (State.dualLocked/totalVal*100):0, cp = totalVal? (currentCoinValue()/totalVal*100):0;
+  document.getElementById('bar-flex').style.width = fp+'%';
+  document.getElementById('bar-dual').style.width = dp+'%';
+  document.getElementById('bar-coin').style.width = cp+'%';
+  document.getElementById('leg-flex').innerText = State.flexible.toFixed(2)+' U';
+  document.getElementById('leg-dual').innerText = State.dualLocked.toFixed(2)+' U';
+  document.getElementById('leg-coin').innerText = currentCoinValue().toFixed(2)+' U';
+  document.getElementById('lpct-flex').innerText = fp.toFixed(1)+'%';
+  document.getElementById('lpct-dual').innerText = dp.toFixed(1)+'%';
+  document.getElementById('lpct-coin').innerText = cp.toFixed(1)+'%';
+  document.getElementById('cv-flex').innerText = State.flexible.toFixed(2);
+  document.getElementById('cv-dual').innerText = State.dualLocked.toFixed(2);
+  document.getElementById('cv-crash').innerText = Params.crashAmt;
+  document.getElementById('cv-amount').innerText = State.coinAmount.toFixed(4);
+  document.getElementById('cv-avgprice').innerText = avgPrice().toFixed(2);
+  document.getElementById('cv-currentprice').innerText = Params.currentPrice.toFixed(2);
+  let pnl = currentCoinValue() - State.totalCost;
+  document.getElementById('cv-pnl').innerText = (pnl>=0?'+':'')+pnl.toFixed(2);
+  renderBuyRecords();
+  renderLogs();
+}
+
+function recordBuy(amount, price, cost, operationNote) {
+  if(amount<=0) return;
+  let now = new Date();
+  let dateStr = `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${now.getMinutes()}`;
+  State.buyRecords.unshift({ date:dateStr, amount, price, cost });
+  State.coinAmount += amount;
+  State.totalCost += cost;
+  addLog(`${operationNote} : 買入 ${amount.toFixed(4)} 幣 @ ${price.toFixed(2)} U，成本 ${cost.toFixed(2)} U，均價更新為 ${avgPrice().toFixed(2)} U`, "#818cf8");
+  saveState();
+  refreshUI();
+}
+
+function recordSell(amount, sellPrice, revenue) {
+  if(amount<=0 || State.coinAmount<amount) return false;
+  let avg = avgPrice();
+  let costBasis = avg * amount;
+  let profit = revenue - costBasis;
+  State.coinAmount -= amount;
+  State.totalCost -= costBasis;
+  addLog(`💵 賣出 ${amount.toFixed(4)} 幣 @ ${sellPrice.toFixed(2)} U，收入 ${revenue.toFixed(2)} U，成本 ${costBasis.toFixed(2)} U，實現盈虧 ${profit>=0?'+':''}${profit.toFixed(2)} U`, "#f59e0b");
+  saveState();
+  refreshUI();
+  return true;
+}
+
+// 核心操作
+async function execOperation(op) {
+  if(op === 'notBought') {
+    if(State.dualLocked <= 0) { addLog("⚠️ 無雙幣鎖倉", "#ef4444"); refreshUI(); return; }
+    let monthlyRate = (Params.minApr/100)/12;
+    let interest = State.dualLocked * monthlyRate;
+    let totalBack = State.dualLocked + interest;
+    State.flexible += totalBack;
+    State.dualLocked = 0;
+    addLog(`📭 未買到幣：鎖倉本息 ${totalBack.toFixed(2)} U (含利息 +${interest.toFixed(2)}U) 轉入活期`, "#f59e0b");
+    let newDual = Math.min(Params.dual, State.flexible);
+    if(newDual > 0) { State.flexible -= newDual; State.dualLocked = newDual; addLog(`🔄 再投入新雙幣 ${newDual.toFixed(2)} U`, "#00d4aa"); }
+    saveState(); refreshUI(); return;
+  }
+  if(op === 'bought') {
+    if(State.dualLocked <= 0) { addLog("⚠️ 無雙幣鎖倉", "#ef4444"); refreshUI(); return; }
+    let locked = State.dualLocked;
+    let priceInput = prompt("買到幣！請輸入本次成交價格 (USDT)", Params.currentPrice);
+    let price = parseFloat(priceInput);
+    if(isNaN(price) || price<=0) { addLog("❌ 價格無效，操作取消", "#ef4444"); return; }
+    let coinAmountGot = locked / price;
+    recordBuy(coinAmountGot, price, locked, "雙幣結算買到幣");
+    State.dualLocked = 0;
+    let newDual = Math.min(Params.dual, State.flexible);
+    let dipAmt = Params.dual * (Params.dipPct/100);
+    let totalNeeded = newDual + dipAmt;
+    if(State.flexible >= totalNeeded) {
+      State.flexible -= totalNeeded;
+      State.dualLocked = newDual;
+      let crashPrice = prompt(`現貨加倉 ${dipAmt.toFixed(2)} U，請輸入加倉價格`, Params.currentPrice);
+      let addPrice = parseFloat(crashPrice);
+      if(!isNaN(addPrice) && addPrice>0) {
+        let addAmount = dipAmt / addPrice;
+        recordBuy(addAmount, addPrice, dipAmt, "現貨加倉");
+      } else { addLog(`⚠️ 加倉價格無效，暫不記錄`, "#f59e0b"); State.flexible += dipAmt; }
+      addLog(`📈 策略再投：雙幣鎖倉 ${newDual.toFixed(2)} U`, "#00d4aa");
+    } else { addLog(`⚠️ 活期不足，暫時無法加倉`, "#ef4444"); }
+    saveState(); refreshUI(); return;
+  }
+  if(op === 'sellCoin') {
+    if(State.coinAmount <= 0) { addLog("❌ 無持幣可賣", "#ef4444"); return; }
+    let sellRatio = (100 - Params.keepPct)/100;
+    let sellAmount = State.coinAmount * sellRatio;
+    let sellPriceInput = prompt(`賣出 ${(sellRatio*100).toFixed(0)}% 持幣 (約 ${sellAmount.toFixed(4)} 幣)，請輸入賣出價格`, Params.currentPrice);
+    let sellPrice = parseFloat(sellPriceInput);
+    if(isNaN(sellPrice) || sellPrice<=0) { addLog("價格無效", "#ef4444"); return; }
+    let revenue = sellAmount * sellPrice;
+    if(recordSell(sellAmount, sellPrice, revenue)) {
+      State.flexible += revenue;
+      let newDual = Math.min(Params.dual, State.flexible);
+      let dipAmt = Params.dual * (Params.dipPct/100);
+      if(State.flexible >= newDual + dipAmt) {
+        State.flexible -= (newDual + dipAmt);
+        State.dualLocked = newDual;
+        let price2 = prompt(`再投後加倉 ${dipAmt.toFixed(2)} U，請輸入加倉價格`, Params.currentPrice);
+        let p2 = parseFloat(price2);
+        if(!isNaN(p2) && p2>0) { let addAmt = dipAmt / p2; recordBuy(addAmt, p2, dipAmt, "賣幣後加倉"); }
+        addLog(`🔄 賣幣後再投雙幣 ${newDual.toFixed(2)} U`, "#00d4aa");
+      }
+      saveState(); refreshUI();
+    }
+    return;
+  }
+  if(op === 'crashBuy') {
+    let crashAmt = Params.crashAmt;
+    if(State.flexible < crashAmt) { addLog(`⚠️ 活期不足 ${crashAmt}U`, "#ef4444"); return; }
+    let priceInput = prompt(`暴跌買入 ${crashAmt} U，請輸入當前買入價格`, Params.currentPrice);
+    let price = parseFloat(priceInput);
+    if(isNaN(price) || price<=0) { addLog("價格無效", "#ef4444"); return; }
+    let amount = crashAmt / price;
+    State.flexible -= crashAmt;
+    recordBuy(amount, price, crashAmt, "暴跌手動買入");
+    saveState(); refreshUI();
+    return;
+  }
+}
+
+function recordDailyInterest() {
+  let dailyRate = (Params.apr/100) / 365;
+  let interest = State.flexible * dailyRate;
+  if(interest <= 0.001) { addLog(`📆 今日活期利息極低 (${interest.toFixed(4)}U)，未記錄`, "#64748b"); return; }
+  State.flexible += interest;
+  addLog(`📆 記錄每日活期利息 +${interest.toFixed(4)} U (年化${Params.apr}%)，利息已複利加入活期`, "#10b981");
+  saveState();
+  refreshUI();
+}
+
+function editCurrentPrice() {
+  let newPrice = prompt("輸入當前幣價 (USDT)", Params.currentPrice);
+  let p = parseFloat(newPrice);
+  if(!isNaN(p) && p>0) { Params.currentPrice = p; saveSettings(); refreshUI(); addLog(`✏️ 手動更新當前幣價為 ${p.toFixed(2)} U`, "#38bdf8"); }
+}
+
+// 試算工具
+function calcSellTool() {
+  let buy=parseFloat(document.getElementById('buyPrice').value), sell=parseFloat(document.getElementById('sellPrice').value), amt=parseFloat(document.getElementById('holdAmount').value), apr=parseFloat(document.getElementById('dualAPR').value);
+  if(isNaN(buy)||isNaN(sell)||isNaN(amt)) return;
+  let revenue = amt * sell;
+  let cost = amt * buy;
+  let profit = revenue - cost;
+  let dualProfit = (Params.dual * apr/100 /12);
+  document.getElementById('sellResult').innerHTML = `<div class="rrow"><span class="rlabel">賣出收入</span><span class="rval">${revenue.toFixed(2)} U</span></div><div class="rrow"><span class="rlabel">成本</span><span class="rval red">${cost.toFixed(2)} U</span></div><div class="rrow"><span class="rlabel">現貨盈虧</span><span class="rval ${profit>=0?'gold':'red'}">${profit>=0?'+':''}${profit.toFixed(2)} U</span></div><div class="rrow"><span class="rlabel">雙幣利息(月)</span><span class="rval gold">+${dualProfit.toFixed(2)} U</span></div>`;
+  document.getElementById('sellResult').classList.add('show');
+}
+function calcFlexTool() {
+  let amt=parseFloat(document.getElementById('flexAmt').value), days=parseFloat(document.getElementById('flexDays').value);
+  let daily=amt*Params.apr/100/365, total=daily*days;
+  document.getElementById('flexResult').innerHTML = `<div class="rrow"><span class="rlabel">日利息</span><span class="rval">${daily.toFixed(4)} U</span></div><div class="rrow"><span class="rlabel">${days}天利息</span><span class="rval gold">+${total.toFixed(2)} U</span></div>`;
+  document.getElementById('flexResult').classList.add('show');
+}
+
+function saveSettings() {
+  Params.total = parseFloat(document.getElementById('set-total').value) || 2000;
+  Params.dual = parseFloat(document.getElementById('set-dual').value) || 250;
+  Params.apr = parseFloat(document.getElementById('set-apr').value) || 4.8;
+  Params.minApr = parseFloat(document.getElementById('set-min-apr').value) || 20;
+  Params.dipPct = parseFloat(document.getElementById('set-dip-pct').value) || 4;
+  Params.keepPct = parseFloat(document.getElementById('set-keep-pct').value) || 20;
+  Params.crashPct = parseFloat(document.getElementById('set-crash-pct').value) || 6;
+  Params.crashAmt = parseFloat(document.getElementById('set-crash-amt').value) || 250;
+  Params.currentPrice = parseFloat(document.getElementById('set-current-price').value) || 30000;
+  let newTotal = Params.total;
+  let newDual = Math.min(Params.dual, newTotal);
+  let coinUsd = currentCoinValue();
+  State.flexible = newTotal - newDual - coinUsd;
+  if(State.flexible < 0) State.flexible = 0;
+  State.dualLocked = newDual;
+  saveState();
+  refreshUI();
+  document.getElementById('toast').classList.add('show'); setTimeout(()=>document.getElementById('toast').classList.remove('show'),1500);
+}
+function resetSettings() {
+  Params = { total:2000, dual:250, apr:4.8, minApr:20, dipPct:4, keepPct:20, crashPct:6, crashAmt:250, currentPrice:30000 };
+  State = { flexible:0, dualLocked:0, coinAmount:0, totalCost:0, buyRecords:[], logs:[] };
+  initAssets();
+  saveState();
+  refreshUI();
+  document.getElementById('toast').textContent="↺ 已重置"; document.getElementById('toast').classList.add('show'); setTimeout(()=>document.getElementById('toast').classList.remove('show'),1500);
+}
+function fillSettings() {
+  document.getElementById('set-total').value = Params.total;
+  document.getElementById('set-dual').value = Params.dual;
+  document.getElementById('set-apr').value = Params.apr;
+  document.getElementById('set-min-apr').value = Params.minApr;
+  document.getElementById('set-dip-pct').value = Params.dipPct;
+  document.getElementById('set-keep-pct').value = Params.keepPct;
+  document.getElementById('set-crash-pct').value = Params.crashPct;
+  document.getElementById('set-crash-amt').value = Params.crashAmt;
+  document.getElementById('set-current-price').value = Params.currentPrice;
+}
+function switchPage(name,btn){ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); document.querySelectorAll('.tab-item').forEach(t=>t.classList.remove('active')); document.getElementById('pg-'+name).classList.add('active'); btn.classList.add('active'); }
+function switchInner(name,btn){ ['sell','flex','crash'].forEach(n=>document.getElementById('inner-'+n).style.display=n===name?'block':'none'); document.querySelectorAll('.inner-tab').forEach(t=>t.classList.remove('active')); btn.classList.add('active'); }
+
+loadData();
+initAssets();
+fillSettings();
+refreshUI();
+window.execOperation=execOperation; window.recordDailyInterest=recordDailyInterest; window.switchPage=switchPage; window.switchInner=switchInner; window.saveSettings=saveSettings; window.resetSettings=resetSettings; window.calcSellTool=calcSellTool; window.calcFlexTool=calcFlexTool; window.editCurrentPrice=editCurrentPrice;
+</script>
+</body>
+</html>
